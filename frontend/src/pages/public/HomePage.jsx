@@ -70,6 +70,7 @@ export default function HomePage() {
   const [quickForm, setQuickForm] = useState({ name: '', phone: '', email: '' });
   const [formSent, setFormSent] = useState(false);
   const [formLoading, setFormLoading] = useState(false);
+  const [formError, setFormError] = useState('');
 
   const startTrial = () => {
     if (isAuthenticated) return navigate('/download');
@@ -79,19 +80,21 @@ export default function HomePage() {
 
   const handleQuickSubmit = async (event) => {
     event.preventDefault();
+    setFormError('');
     setFormLoading(true);
     try {
       await publicApi.sendFeedback({
-        name: quickForm.name,
-        email: quickForm.email,
+        name: quickForm.name.trim(),
+        email: quickForm.email.trim(),
         category: 'Tư vấn BIMAutomation',
-        content: `[LEAD TRANG CHỦ] SĐT: ${quickForm.phone}`,
+        content: `[LEAD TRANG CHỦ] SĐT: ${quickForm.phone.trim()}`,
       });
+      setFormSent(true);
     } catch {
-      // Keep the lead flow responsive if the public endpoint is temporarily unavailable.
+      setFormError('Không thể gửi yêu cầu lúc này. Vui lòng thử lại hoặc đặt lịch trực tiếp qua nút Đặt lịch demo.');
+    } finally {
+      setFormLoading(false);
     }
-    setFormLoading(false);
-    setFormSent(true);
   };
 
   return (
@@ -100,74 +103,71 @@ export default function HomePage() {
         <div className="editorial-shell editorial-hero-grid">
           <div className="editorial-hero-copy">
             <h1 className="editorial-title">
-              Ít thao tác.
-              <span>Nhiều việc hoàn thành.</span>
+              Ít thao tác. Nhiều việc hoàn thành.
             </h1>
             <p className="editorial-subtitle">Plugin Revit cho kỹ sư kết cấu</p>
             <p className="editorial-description">
               Tự động hóa bố trí cốt thép, vẽ thép, kiểm tra và xuất bản vẽ phù hợp tiêu chuẩn Việt Nam. Tích hợp AI để tăng tốc tiến độ và giảm sai sót.
             </p>
             <div className="editorial-actions">
-              <button onClick={startTrial} className="editorial-primary">Dùng thử 14 ngày</button>
-              <button onClick={onOpenConsultation} className="editorial-secondary">
-                Xem workflow thực tế <ArrowRight size={18} strokeWidth={1.8} aria-hidden="true" />
-              </button>
+              <button type="button" onClick={startTrial} className="editorial-primary">Dùng thử 14 ngày</button>
+              <a href="#workflow" className="editorial-secondary">
+                Xem workflow thực tế
+              </a>
             </div>
           </div>
 
           <figure className="editorial-hero-media">
+            <div className="editorial-media-bar">
+              <figcaption className="editorial-media-caption">
+                Ảnh chụp sản phẩm thực tế · <span translate="no">Autodesk Revit 2025</span>
+              </figcaption>
+            </div>
             <img
               src="/assets/product/real/mcp-server-revit-2025.jpg"
               alt="RevitAPP MCP Server đang chạy trực tiếp trong Autodesk Revit 2025"
+              width={1440}
+              height={900}
               loading="eager"
+              fetchpriority="high"
             />
-            <figcaption>Ảnh chụp sản phẩm thực tế · Autodesk Revit 2025</figcaption>
           </figure>
         </div>
       </section>
 
-      <section className="editorial-evidence">
+      <section className="editorial-evidence" aria-label="Thông số tương thích">
         <div className="editorial-shell editorial-evidence-grid">
           <div className="editorial-facts">
-            <span className="editorial-rule" aria-hidden="true" />
             <div className="editorial-fact-grid">
               <article>
-                <h2>Revit 2022–2027</h2>
+                <h2 translate="no">Revit 2022–2027</h2>
                 <p>Tương thích các phiên bản Revit đang triển khai phổ biến.</p>
               </article>
               <article>
-                <h2>TCVN 5574:2018</h2>
+                <h2 translate="no">TCVN 5574:2018</h2>
                 <p>Bám theo tiêu chuẩn kết cấu bê tông cốt thép Việt Nam hiện hành.</p>
               </article>
               <article>
-                <h2>MCP kết nối AI</h2>
-                <p>Kết nối MCP Server để khai thác AI an toàn trong Revit.</p>
+                <h2><span translate="no">MCP</span> kết nối <span translate="no">AI</span></h2>
+                <p>Kết nối <span translate="no">MCP Server</span> để khai thác AI an toàn trong Revit.</p>
               </article>
             </div>
           </div>
-          <figure className="editorial-evidence-media">
-            <img
-              src="/assets/product/real/wall-rebar-revit-2025.jpg"
-              alt="BIMAutomation cấu hình thép vách, mặt cắt và xem trước 3D trong Revit 2025"
-              loading="eager"
-            />
-          </figure>
         </div>
       </section>
 
       <section className="home-workflow-section page-shell" id="workflow">
         <div className="home-workflow-grid">
           <div className="home-workflow-intro">
-            <span className="home-kicker">Một cách làm việc mới</span>
-            <h2 className="mt-5 text-3xl font-extrabold leading-tight tracking-[-0.045em] sm:text-5xl text-balance">Bạn nói điều cần làm. BIMAutomation lo phần lặp lại.</h2>
+            <h2 className="text-3xl font-extrabold leading-tight tracking-[-0.04em] sm:text-5xl text-balance">Bạn nói điều cần làm. BIMAutomation lo phần lặp lại.</h2>
             <p className="mt-5 max-w-md text-sm leading-7 text-[var(--text-secondary)] sm:text-base">AI không thay quyết định của kỹ sư. Nó giúp biến quyết định đó thành thao tác Revit nhanh, nhất quán và dễ kiểm tra hơn.</p>
-            <Link to="/features" className="home-arrow-link mt-7">Khám phá toàn bộ tính năng <ArrowRight size={18} strokeWidth={1.8} aria-hidden="true" /></Link>
+            <Link to="/features" className="home-arrow-link mt-7">Khám phá toàn bộ tính năng <ArrowRight size={16} strokeWidth={1.8} aria-hidden="true" /></Link>
           </div>
           <div className="home-outcome-list">
             {outcomes.map(({ number, title, description }) => (
-              <article key={number} className="grid gap-5 border-b border-[var(--line)] py-8 sm:grid-cols-[72px_1fr] sm:items-start sm:py-10">
-                <span className="font-mono text-xs font-bold text-[var(--text-muted)]">/{number}</span>
-                <div><h3 className="text-xl font-bold tracking-[-0.03em] sm:text-2xl">{title}</h3><p className="mt-3 max-w-xl text-sm leading-7 text-[var(--text-secondary)]">{description}</p></div>
+              <article key={number} className="border-b border-[var(--line)] py-8 sm:py-9">
+                <h3 className="text-xl font-bold tracking-[-0.025em] sm:text-2xl">{title}</h3>
+                <p className="mt-3 max-w-xl text-sm leading-7 text-[var(--text-secondary)]">{description}</p>
               </article>
             ))}
           </div>
@@ -177,23 +177,22 @@ export default function HomePage() {
       <section className="home-dark-section home-plugins-section" id="plugins">
         <div className="page-shell">
           <div className="home-section-heading">
-            <div><span className="home-kicker">Hệ plugin BIMAutomation</span><h2 className="mt-5 max-w-3xl text-3xl font-extrabold leading-tight tracking-[-0.045em] sm:text-5xl text-balance">Từ cốt thép đến hồ sơ, trong một hệ công cụ.</h2></div>
+            <h2 className="max-w-3xl text-3xl font-extrabold leading-tight tracking-[-0.04em] sm:text-5xl text-balance">Từ cốt thép đến hồ sơ, trong một hệ công cụ.</h2>
             <p className="max-w-md text-sm leading-7 text-[var(--text-secondary)]">Dùng từng plugin độc lập trên Ribbon hoặc để AI phối hợp nhiều bước cho một mục tiêu hoàn chỉnh.</p>
           </div>
           <div className="home-plugin-index">
             {pluginGroups.map((group, index) => (
-              <article key={group.title} className={`home-plugin-card home-plugin-card--${index + 1} group ${group.className}`}>
-                <div className="relative overflow-hidden border-b border-white/10">
-                  <img src={group.image} alt={group.alt} loading="lazy" className="h-56 w-full object-cover object-top transition duration-500 group-hover:scale-[1.01] sm:h-72" />
+              <article key={group.title} className={`home-plugin-card home-plugin-card--${index + 1}`}>
+                <div className="aspect-[16/10] overflow-hidden border-b border-[var(--line)] bg-[#0b1320]">
+                  <img src={group.image} alt={group.alt} width={1200} height={750} loading="lazy" className="h-full w-full object-cover object-top" />
                 </div>
-                <div className="p-6 sm:p-8">
-                  <span className="font-mono text-[10px] font-bold tracking-[0.12em] text-[var(--brand)]">{group.label}</span>
-                  <h3 className="mt-3 text-2xl font-extrabold leading-tight tracking-[-0.035em]">{group.title}</h3>
-                  <p className="mt-3 max-w-xl text-sm leading-7 text-[var(--text-secondary)]">{group.description}</p>
-                  <div className="mt-6 flex flex-wrap gap-x-5 gap-y-3">
+                <div className="p-6 sm:p-7">
+                  <h3 className="text-xl font-bold leading-snug tracking-[-0.025em] sm:text-2xl">{group.title}</h3>
+                  <p className="mt-2.5 max-w-xl text-sm leading-6 text-[var(--text-secondary)]">{group.description}</p>
+                  <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-[var(--line-soft)] pt-4">
                     {group.items.map((item) => (
-                      <span key={item} className="home-spec-item inline-flex items-center gap-2">
-                        {item === 'Claude Desktop' && <AiToolIcon tool="claude" size={18} />}
+                      <span key={item} className="home-spec-item inline-flex items-center gap-1.5">
+                        {item === 'Claude Desktop' && <AiToolIcon tool="claude" size={15} />}
                         {item}
                       </span>
                     ))}
@@ -208,17 +207,19 @@ export default function HomePage() {
       <section className="home-faq-section">
         <div className="page-shell home-faq-layout">
           <div>
-            <span className="home-kicker">Câu hỏi thường gặp</span><h2 className="mt-5 text-3xl font-extrabold tracking-[-0.045em] sm:text-4xl">Trước khi bạn bắt đầu.</h2>
+            <h2 className="text-3xl font-extrabold tracking-[-0.04em] sm:text-4xl">Câu hỏi thường gặp</h2>
             <p className="mt-4 max-w-sm text-sm leading-7 text-[var(--text-secondary)]">Cần xem trực tiếp trên một file dự án thực tế? Đội ngũ kỹ thuật có thể demo 1-1 cùng bạn.</p>
-            <button onClick={onOpenConsultation} className="home-arrow-link mt-6">Đặt lịch demo <ArrowRight size={18} strokeWidth={1.8} aria-hidden="true" /></button>
+            <button type="button" onClick={onOpenConsultation} className="home-arrow-link mt-6">Đặt lịch demo</button>
           </div>
           <div className="border-t border-[var(--line)]">
             {faqs.map((faq, index) => {
               const isOpen = openFaq === index;
+              const headingId = `home-faq-heading-${index}`;
+              const panelId = `home-faq-${index}`;
               return (
                 <article key={faq.q} className="border-b border-[var(--line)]">
                   <h3>
-                    <button type="button" onClick={() => setOpenFaq(isOpen ? null : index)} aria-expanded={isOpen} aria-controls={`home-faq-${index}`} className="flex min-h-[72px] w-full items-center justify-between gap-6 py-5 text-left text-sm font-bold text-[var(--text-primary)] transition-colors hover:text-[var(--brand)] sm:text-base">
+                    <button id={headingId} type="button" onClick={() => setOpenFaq(isOpen ? null : index)} aria-expanded={isOpen} aria-controls={panelId} className="flex min-h-[72px] w-full items-center justify-between gap-6 py-5 text-left text-sm font-bold text-[var(--text-primary)] transition-colors hover:text-[var(--brand)] sm:text-base">
                       <span className="flex items-center gap-3">
                         {faq.q.includes('Codex') && (
                           <span className="hidden shrink-0 items-center gap-1.5 sm:flex" aria-hidden="true">
@@ -229,20 +230,22 @@ export default function HomePage() {
                         )}
                         <span>{faq.q}</span>
                       </span>
-                      <ChevronDown size={18} strokeWidth={1.8} className={`shrink-0 transition-transform ${isOpen ? 'rotate-180 text-[var(--brand)]' : 'text-[var(--text-muted)]'}`} aria-hidden="true" />
+                      <ChevronDown size={18} strokeWidth={1.8} className={`shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180 text-[var(--brand)]' : 'text-[var(--text-muted)]'}`} aria-hidden="true" />
                     </button>
                   </h3>
                   {isOpen && (
-                    <p id={`home-faq-${index}`} className="flex max-w-2xl items-start gap-3 pb-6 text-sm leading-7 text-[var(--text-secondary)]">
-                      {faq.q.includes('Codex') && (
-                        <span className="mt-1 flex shrink-0 items-center gap-1.5 sm:hidden" aria-hidden="true">
-                          <AiToolIcon tool="codex" size={16} />
-                          <AiToolIcon tool="claude" size={16} />
-                          <AiToolIcon tool="cursor" size={16} />
-                        </span>
-                      )}
-                      <span>{faq.a}</span>
-                    </p>
+                    <div id={panelId} role="region" aria-labelledby={headingId}>
+                      <p className="flex max-w-2xl items-start gap-3 pb-6 text-sm leading-7 text-[var(--text-secondary)]">
+                        {faq.q.includes('Codex') && (
+                          <span className="mt-1 flex shrink-0 items-center gap-1.5 sm:hidden" aria-hidden="true">
+                            <AiToolIcon tool="codex" size={16} />
+                            <AiToolIcon tool="claude" size={16} />
+                            <AiToolIcon tool="cursor" size={16} />
+                          </span>
+                        )}
+                        <span>{faq.a}</span>
+                      </p>
+                    </div>
                   )}
                 </article>
               );
@@ -253,30 +256,42 @@ export default function HomePage() {
 
       <section className="page-shell home-cta-section">
         <div className="home-final-cta relative overflow-hidden">
-          <div className="home-grid-pattern absolute inset-0 opacity-40" aria-hidden="true" />
           <div className="relative grid gap-12 p-7 sm:p-12 lg:grid-cols-[1.08fr_0.92fr] lg:items-center lg:p-16">
             <div>
-              <span className="home-cta-label font-mono text-[10px] font-bold tracking-[0.18em]">BẮT ĐẦU VỚI FILE REVIT CỦA BẠN</span>
-              <h2 className="home-cta-title mt-5 max-w-2xl text-3xl font-extrabold leading-tight tracking-[-0.05em] sm:text-5xl text-balance">Biến những giờ thao tác lặp thành một workflow có thể tái sử dụng.</h2>
-              <p className="home-cta-copy mt-5 max-w-xl text-sm leading-7">Dùng thử đầy đủ tính năng trong 14 ngày hoặc đặt lịch để đội ngũ BIMAutomation demo trực tiếp trên quy trình của doanh nghiệp bạn.</p>
+              <h2 className="home-cta-title max-w-2xl text-3xl font-extrabold leading-tight tracking-[-0.045em] sm:text-5xl text-balance">Biến những giờ thao tác lặp thành một workflow có thể tái sử dụng.</h2>
+              <p className="home-cta-copy mt-5 max-w-xl text-sm leading-7">Dùng thử đầy đủ tính năng trong 14 ngày hoặc đặt lịch để đội ngũ <span translate="no">BIMAutomation</span> demo trực tiếp trên quy trình của doanh nghiệp bạn.</p>
               <div className="mt-8 flex flex-wrap gap-3">
-                <button onClick={startTrial} className="home-cta-primary primary-button !min-h-12 !px-6"><Download size={18} strokeWidth={1.8} aria-hidden="true" /> Tải BIMAutomation</button>
-                <Link to="/pricing" className="home-cta-secondary inline-flex min-h-12 items-center gap-2 px-6 text-sm font-bold transition">Xem bảng giá <ArrowRight size={18} strokeWidth={1.8} aria-hidden="true" /></Link>
+                <button type="button" onClick={startTrial} className="home-cta-primary primary-button !min-h-12 !px-6"><Download size={18} strokeWidth={1.8} aria-hidden="true" /> Tải <span translate="no">BIMAutomation</span></button>
+                <Link to="/pricing" className="home-cta-secondary inline-flex min-h-12 items-center gap-2 px-6 text-sm font-bold transition-colors">Xem bảng giá</Link>
               </div>
             </div>
             <div className="home-lead-panel p-5 sm:p-6">
               {formSent ? (
-                <div className="py-10 text-center"><CheckCircle2 size={36} className="mx-auto text-emerald-500" aria-hidden="true" /><h3 className="mt-4 text-lg font-bold">Đã nhận yêu cầu của bạn</h3><p className="mt-2 text-sm text-[var(--text-secondary)]">Đội ngũ BIMAutomation sẽ sớm liên hệ để trao đổi workflow phù hợp.</p></div>
+                <div className="py-10 text-center" aria-live="polite"><CheckCircle2 size={36} className="mx-auto text-emerald-500" aria-hidden="true" /><h3 className="mt-4 text-lg font-bold">Đã nhận yêu cầu của bạn</h3><p className="mt-2 text-sm text-[var(--text-secondary)]">Đội ngũ <span translate="no">BIMAutomation</span> sẽ sớm liên hệ để trao đổi workflow phù hợp.</p></div>
               ) : (
                 <form onSubmit={handleQuickSubmit}>
                   <h3 className="text-lg font-bold">Đăng ký demo 1-1</h3><p className="mt-1 text-xs leading-5 text-[var(--text-secondary)]">Dành cho kỹ sư, phòng BIM và doanh nghiệp muốn tối ưu quy trình riêng.</p>
                   <div className="mt-5 grid gap-3">
-                    <label className="sr-only" htmlFor="home-lead-name">Họ và tên</label><input id="home-lead-name" required value={quickForm.name} onChange={(event) => setQuickForm({ ...quickForm, name: event.target.value })} className="home-dark-input" placeholder="Họ và tên" />
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <div><label className="sr-only" htmlFor="home-lead-phone">Số điện thoại</label><input id="home-lead-phone" type="tel" required value={quickForm.phone} onChange={(event) => setQuickForm({ ...quickForm, phone: event.target.value })} className="home-dark-input" placeholder="Số điện thoại" /></div>
-                      <div><label className="sr-only" htmlFor="home-lead-email">Email công việc</label><input id="home-lead-email" type="email" required value={quickForm.email} onChange={(event) => setQuickForm({ ...quickForm, email: event.target.value })} className="home-dark-input" placeholder="Email công việc" /></div>
+                    <div>
+                      <label className="sr-only" htmlFor="home-lead-name">Họ và tên</label>
+                      <input id="home-lead-name" name="name" type="text" autoComplete="name" required value={quickForm.name} onChange={(event) => setQuickForm({ ...quickForm, name: event.target.value })} className="home-dark-input" placeholder="Nguyễn Văn A…" />
                     </div>
-                    <button type="submit" disabled={formLoading} className="home-lead-submit mt-1 min-h-12 px-5 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-60">{formLoading ? 'Đang gửi yêu cầu…' : 'Nhận tư vấn workflow'}</button>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="sr-only" htmlFor="home-lead-phone">Số điện thoại</label>
+                        <input id="home-lead-phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" required value={quickForm.phone} onChange={(event) => setQuickForm({ ...quickForm, phone: event.target.value })} className="home-dark-input" placeholder="0912 345 678…" />
+                      </div>
+                      <div>
+                        <label className="sr-only" htmlFor="home-lead-email">Email công việc</label>
+                        <input id="home-lead-email" name="email" type="email" autoComplete="email" spellCheck={false} required value={quickForm.email} onChange={(event) => setQuickForm({ ...quickForm, email: event.target.value })} className="home-dark-input" placeholder="ten@congty.vn…" />
+                      </div>
+                    </div>
+                    {formError && (
+                      <p role="alert" aria-live="polite" className="text-xs font-medium text-red-600 dark:text-red-400">
+                        {formError}
+                      </p>
+                    )}
+                    <button type="submit" disabled={formLoading} className="home-lead-submit mt-1 min-h-12 px-5 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60">{formLoading ? 'Đang gửi yêu cầu…' : 'Nhận tư vấn workflow'}</button>
                   </div>
                 </form>
               )}

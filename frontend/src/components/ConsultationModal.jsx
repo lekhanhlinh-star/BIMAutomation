@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Building2, CheckCircle2, Loader2, Mail, Phone, Send, Sparkles, User, X } from 'lucide-react';
+import { Building2, CheckCircle2, FileDown, Loader2, Mail, Phone, Send, Sparkles, User, X } from 'lucide-react';
 import AccessibleDialog from './AccessibleDialog';
 import { publicApi } from '../api/services';
 import AiToolIcon from './icons/AiToolIcon';
+import { printQuotationPdf } from '../utils/quotationPdf';
 
 export default function ConsultationModal({ isOpen, onClose, defaultTopic = 'Tư vấn giải pháp & Báo giá Doanh nghiệp' }) {
   const [formData, setFormData] = useState({
@@ -73,12 +74,22 @@ export default function ConsultationModal({ isOpen, onClose, defaultTopic = 'Tư
               <strong>Cộng đồng Zalo:</strong> <a href="https://zalo.me/g/euhwzpu6ouswooub16tl" target="_blank" rel="noopener noreferrer" className="hover:underline text-[var(--brand)] font-semibold">Tham gia nhóm Zalo hỗ trợ</a>
             </p>
           </div>
-          <button
-            onClick={handleReset}
-            className="primary-button w-full justify-center mt-4"
-          >
-            Đóng cửa sổ
-          </button>
+          <div className="flex flex-col gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={() => printQuotationPdf({ customerName: formData.name, customerCompany: formData.company })}
+              className="secondary-button w-full justify-center text-xs font-bold !py-2.5"
+            >
+              <FileDown size={15} className="text-[var(--brand)]" /> Tải Báo Giá Bản Quyền (PDF)
+            </button>
+            <button
+              onClick={handleReset}
+              className="primary-button w-full justify-center font-semibold text-xs !py-2.5"
+            >
+              Hoàn tất & Đóng cửa sổ
+            </button>
+          </div>
+
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4 pt-2">

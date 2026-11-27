@@ -1,9 +1,12 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { customerApi } from '../../api/services';
-import { Loader2 } from 'lucide-react';
+import { FileText, Loader2 } from 'lucide-react';
+import OrderInvoicePdfModal from '../../components/OrderInvoicePdfModal';
 
 export default function OrdersPage() {
+  const [selectedOrderForInvoice, setSelectedOrderForInvoice] = useState(null);
+
   const { data: orders = [], isLoading } = useQuery({
     queryKey: ['myOrders'],
     queryFn: customerApi.getOrders,
@@ -14,7 +17,7 @@ export default function OrdersPage() {
       <div>
         <p className="account-kicker">Giao dịch</p>
         <h2 className="mt-2 text-xl font-extrabold text-[var(--text-primary)]">Lịch sử đơn hàng</h2>
-        <p className="text-xs text-[var(--text-secondary)] mt-1">Theo dõi trạng thái thanh toán và hóa đơn giao dịch của bạn.</p>
+        <p className="text-xs text-[var(--text-secondary)] mt-1">Theo dõi trạng thái thanh toán và xuất chứng từ báo giá / hóa đơn giao dịch.</p>
       </div>
 
       {isLoading ? (
@@ -40,6 +43,7 @@ export default function OrdersPage() {
                 <th className="px-4 py-3.5">Số tiền</th>
                 <th className="px-4 py-3.5">Phương thức</th>
                 <th className="px-4 py-3.5">Trạng thái</th>
+                <th className="px-4 py-3.5 text-right">Chứng từ</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--line)]">
@@ -63,12 +67,28 @@ export default function OrdersPage() {
                       {ord.status}
                     </span>
                   </td>
+                  <td className="px-4 py-3.5 text-right">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedOrderForInvoice(ord)}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-[var(--brand)]/30 bg-[var(--brand)]/10 px-2.5 py-1.5 text-[11px] font-bold text-[var(--brand)] hover:bg-[var(--brand)]/20 transition-colors cursor-pointer"
+                      title="Xem và tải Báo giá / Hóa đơn PDF cho đơn hàng này"
+                    >
+                      <FileText size={13} /> Báo giá / Hóa đơn
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+
+      <OrderInvoicePdfModal
+        isOpen={Boolean(selectedOrderForInvoice)}
+        onClose={() => setSelectedOrderForInvoice(null)}
+        order={selectedOrderForInvoice}
+      />
     </div>
   );
 }

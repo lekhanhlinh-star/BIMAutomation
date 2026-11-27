@@ -1,6 +1,6 @@
 """Image-grounded photographic briefs; architecture and scene dressing have separate scopes."""
 import json
-from app.schemas.render import RenderOptions
+from app.schemas.render import RenderOptions, SceneBundleRequest, ImageRole, BundleViewType
 from app.services.preset_service import PresetCatalog
 
 PROMPT_VERSION = "2026-09-07.9"
@@ -168,6 +168,135 @@ def build_exterior_render_prompt(options: RenderOptions) -> str:
     parts.append("ELEVATED ROOF VIEW\nWhen the source looks down onto a roof, keep that elevated direction, "
                  "roof silhouette and visible site extent. Do not lower the camera to pedestrian eye-level.")
     return "\n\n".join(parts + requests(options) + [OUTPUT_RULES])
+
+
+def build_neutral_architectural_render_prompt(options: RenderOptions) -> str:
+    """Neutral architectural compiler for auto/unknown view types without enforcing residential/commercial tropes."""
+    parts = [
+        "ARCHITECTURAL SCENE (NEUTRAL VIEWPORT)\n"
+        + PHOTOGRAPHIC_MEDIUM
+        + "Photograph the supplied scene as built physical reality from the exact camera position. "
+        "Do not force an unrequested building type, suburban villa template, or generic living room. "
+        "Let the visible geometry, openings, and materials define whether the view is interior, exterior, or hybrid.",
+        "GEOMETRIC PRESERVATION\n"
+        "Keep exact camera framing, perspective projection, building massing, structural bays, ceiling/roof lines, "
+        "and opening divisions. Blank solid surfaces remain solid unbroken surfaces. Do not add fictitious window openings, "
+        "double-height glass, or decorative mouldings where not modeled.",
+        PRESERVATION_RULES,
+        SOURCE_REPRESENTATION,
+        materials(options, {
+            "wall": "Primary walls and partitions",
+            "floor": "Floors and ground planes",
+            "ceiling": "Ceilings or soffits",
+            "door": "Doors and window frames",
+            "trim": "Fascia and architectural trim",
+        }),
+        "COHERENT LIGHTING\n"
+        "Illumination must be balanced and physically plausible, following existing openings, sky cues, and fixtures. "
+        + ("Lighting brief: " + quoted(PresetCatalog.hint("lighting", options.lighting))
+           if options.lighting else "Use visible illumination cues with balanced, neutral daylight."),
+        "SCENE DRESSING SCOPE\n"
+        "Strict preservation: retain all modeled objects; do not introduce extraneous clutter, vehicles, or domestic furniture "
+        "that obstructs the architectural design. Unmodeled areas remain clean and neutral.",
+    ]
+    return "\n\n".join(parts + requests(options) + [OUTPUT_RULES])
+
+
+def build_scene_bundle_render_prompt(bundle: SceneBundleRequest) -> str:
+    """
+    Compiles prompt from a complete Revit SceneBundleRequest:
+    - Incorporates extracted BIM materials.
+    - Adds edge pass / wireframe geometric constraint instructions if present.
+    - Injects precise camera parameters.
+    - Uses neutral, interior, or exterior compiler based on options.view_type.
+    """
+    # Convert bundle options to standard RenderOptions for base compiler
+    vt = bundle.options.view_type
+    view_type_str = "interior" if vt == BundleViewType.INTERIOR else "exterior" if vt == BundleViewType.EXTERIOR else "auto"
+    
+    mock_opts = {
+        "view_type": "interior" if view_type_str == "interior" else "exterior",
+        "geometry_mode": bundle.options.geometry_mode,
+        "quality": bundle.options.quality,
+        "style": bundle.options.style_preset,
+        "lighting": bundle.options.lighting_preset,
+        "material_mood": bundle.options.material_mood,
+        "preservation_elements": bundle.options.preservation_elements,
+        "preservation_notes": bundle.options.preservation_notes,
+        "custom_prompt": bundle.options.custom_prompt,
+        "reference_render_id": bundle.options.reference_render_id,
+    }
+    opts = RenderOptions.model_validate(mock_opts)
+
+    if view_type_str == "interior":
+        base_prompt = build_interior_render_prompt(opts)
+    elif view_type_str == "exterior":
+        base_prompt = build_exterior_render_prompt(opts)
+    else:
+        base_prompt = build_neutral_architectural_render_prompt(opts)
+
+    additions = []
+
+    # Camera & Framing section
+    cam = bundle.camera
+    cam_text = [
+        f"CAMERA AND FRAMING CONSTRAINTS\n"
+        f"Projection: {cam.projection_type}. Target dimensions: {cam.width_px}x{cam.height_px}."
+    ]
+    if cam.fov_degrees:
+        cam_text.append(f"Field of View: {cam.fov_degrees:.1f}°.")
+    if cam.crop_box_active:
+        cam_text.append("Camera has an active viewport crop; framing must match exactly without panning or zooming.")
+    if cam.section_box_active:
+        cam_text.append("Section box is active in model coordinates; do not hallucinate building elements beyond visible bounds.")
+    additions.append("\n".join(cam_text))
+
+    # BIM Materials inventory section
+    if bundle.bim_context and bundle.bim_context.materials:
+        mat_lines = [
+            "EXTRACTED BIM MATERIALS INVENTORY (Preserve these modeled finishes on visible components):"
+        ]
+        for mat in bundle.bim_context.materials[:25]:  # Bound to top 25 materials for token efficiency
+            entry = f"- {mat.name}"
+            if mat.category:
+                entry += f" (applied to {mat.category})"
+            if mat.color_rgb:
+                entry += f", Tone RGB: {mat.color_rgb}"
+            if mat.transparency and mat.transparency > 0:
+                entry += f", Transparency: {int(mat.transparency * 100)}%"
+            mat_lines.append(entry)
+        additions.append("\n".join(mat_lines))
+
+    # Edge Pass instructions
+    has_edge_pass = any(img.role == ImageRole.EDGE_PASS for img in bundle.images)
+    if has_edge_pass:
+        additions.append(
+            "IMAGE 2: STRUCTURAL EDGE AND LINEWORK PASS\n"
+            "Image 2 provides precise geometric edge lines, mullion divisions, structural profiles, and boundary contours "
+            "from the exact same camera and resolution. Use Image 2 strictly to enforce crisp edges and prevent geometric hallucination. "
+            "Do not render black line art; synthesize photorealistic materials within these exact contours."
+        )
+
+    # Reference render instructions
+    has_ref = any(img.role in (ImageRole.REFERENCE_STYLE, ImageRole.REFERENCE_PREVIOUS) for img in bundle.images)
+    if has_ref:
+        additions.append(
+            "REFERENCE IMAGE GUIDANCE\n"
+            "An accompanying reference render is supplied. Use it to maintain color harmony and material texture fidelity, "
+            "but never override the geometry, camera framing, or structural silhouette of Image 1 and Image 2."
+        )
+
+    if bundle.identification.view_name:
+        additions.append(f"VIEW IDENTITY: {bundle.identification.view_name}")
+
+    # Combine before OUTPUT_RULES
+    if OUTPUT_RULES in base_prompt:
+        main_part, output_part = base_prompt.rsplit(OUTPUT_RULES, 1)
+        full_prompt = main_part + "\n\n" + "\n\n".join(additions) + "\n\n" + OUTPUT_RULES + output_part
+    else:
+        full_prompt = base_prompt + "\n\n" + "\n\n".join(additions)
+
+    return full_prompt
 
 
 def build_architectural_render_prompt(*, view_type, **kwargs):

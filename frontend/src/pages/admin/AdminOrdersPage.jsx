@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { adminApi } from '../../api/services';
-import { Loader2 } from 'lucide-react';
+import { FileDown, FileText, Loader2 } from 'lucide-react';
 import { AdminSortableHeader, AdminTablePagination, AdminTableToolbar, useAdminTable } from '../../components/AdminTableTools';
+import QuotationPdfModal from '../../components/QuotationPdfModal';
+import OrderInvoicePdfModal from '../../components/OrderInvoicePdfModal';
 
 const ORDER_SEARCH_ACCESSORS = ['id', 'customer', 'email', 'plan', 'amount', 'date', 'status'];
 const ORDER_FILTER_PREDICATES = { status: (order, value) => order.status === value };
@@ -36,6 +38,9 @@ const ORDER_SORT_COLUMNS = [
 ];
 
 export default function AdminOrdersPage() {
+  const [catalogQuoteOpen, setCatalogQuoteOpen] = useState(false);
+  const [selectedOrderForInvoice, setSelectedOrderForInvoice] = useState(null);
+
   const { data: orders = [], isLoading } = useQuery({
     queryKey: ['adminOrders'],
     queryFn: adminApi.getOrders,
@@ -50,9 +55,18 @@ export default function AdminOrdersPage() {
 
   return (
     <div className="admin-page space-y-6">
-      <div>
-        <h2 className="text-xl font-extrabold text-[var(--text-primary)]">Quản lý đơn hàng</h2>
-        <p className="text-xs text-[var(--text-secondary)] mt-1">Theo dõi giao dịch mua bản quyền Add-in và trạng thái thanh toán tự động qua webhook.</p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-extrabold text-[var(--text-primary)]">Quản lý đơn hàng</h2>
+          <p className="text-xs text-[var(--text-secondary)] mt-1">Theo dõi giao dịch mua bản quyền Add-in và xuất chứng từ báo giá / hóa đơn.</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setCatalogQuoteOpen(true)}
+          className="inline-flex items-center gap-1.5 self-start rounded-lg border border-[var(--brand)]/30 bg-[var(--brand)]/10 px-3.5 py-2 text-xs font-bold text-[var(--brand)] hover:bg-[var(--brand)]/20 transition-colors shadow-xs cursor-pointer"
+        >
+          <FileDown size={15} /> Xuất Báo Giá Chuẩn (PDF)
+        </button>
       </div>
 
       {isLoading ? (
@@ -87,6 +101,7 @@ export default function AdminOrdersPage() {
                 {ORDER_SORT_COLUMNS.map((column) => (
                   <AdminSortableHeader key={column.key} label={column.label} columnKey={column.key} activeSortKey={table.sortKey} sortDirection={table.sortDirection} onSort={table.requestSort} />
                 ))}
+                <th className="px-4 py-3.5 text-right uppercase font-mono text-[var(--text-secondary)] font-bold">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--line)]">
@@ -113,10 +128,20 @@ export default function AdminOrdersPage() {
                       {ord.status}
                     </span>
                   </td>
+                  <td data-label="Thao tác" className="px-4 py-3.5 text-right">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedOrderForInvoice(ord)}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-[var(--brand)]/30 bg-[var(--brand)]/10 px-2.5 py-1.5 text-[11px] font-bold text-[var(--brand)] hover:bg-[var(--brand)]/20 transition-colors cursor-pointer"
+                      title="Xem và xuất Báo giá / Hóa đơn PDF cho đơn hàng này"
+                    >
+                      <FileText size={13} /> Báo giá / Hóa đơn
+                    </button>
+                  </td>
                 </tr>
               ))}
               {table.pageRows.length === 0 ? (
-                <tr><td data-label="Kết quả" colSpan={6} className="px-4 py-10 text-center text-sm text-[var(--text-muted)]">Không tìm thấy đơn hàng phù hợp. Hãy thử từ khóa hoặc bộ lọc khác.</td></tr>
+                <tr><td data-label="Kết quả" colSpan={7} className="px-4 py-10 text-center text-sm text-[var(--text-muted)]">Không tìm thấy đơn hàng phù hợp. Hãy thử từ khóa hoặc bộ lọc khác.</td></tr>
               ) : null}
             </tbody>
               </table>
@@ -134,6 +159,17 @@ export default function AdminOrdersPage() {
           </div>
         </div>
       )}
+
+      <QuotationPdfModal
+        isOpen={catalogQuoteOpen}
+        onClose={() => setCatalogQuoteOpen(false)}
+      />
+
+      <OrderInvoicePdfModal
+        isOpen={Boolean(selectedOrderForInvoice)}
+        onClose={() => setSelectedOrderForInvoice(null)}
+        order={selectedOrderForInvoice}
+      />
     </div>
   );
 }

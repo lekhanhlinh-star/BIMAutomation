@@ -17,12 +17,16 @@ class OrderRead(BaseModel):
     user_id: uuid.UUID
     plan_id: uuid.UUID
     amount: int
+    original_amount: int | None = None
+    discount_amount: int = 0
+    campaign_id: uuid.UUID | None = None
     status: OrderStatus
     created_at: datetime
     paid_at: datetime | None = None
     plan: PlanRead
 
     model_config = ConfigDict(from_attributes=True)
+
 
 
 class QRPaymentResponse(BaseModel):

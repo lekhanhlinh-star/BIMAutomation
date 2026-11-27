@@ -13,7 +13,8 @@ import {
   MessageSquare, 
   UploadCloud, 
   LogOut,
-  ArrowLeft
+  ArrowLeft,
+  Tag
 } from 'lucide-react';
 
 const adminMenu = [
@@ -23,9 +24,11 @@ const adminMenu = [
   { path: '/admin/payments', label: 'Thanh toán', icon: CreditCard },
   { path: '/admin/licenses', label: 'Quản lý Bản quyền', icon: ShieldCheck },
   { path: '/admin/revenue', label: 'Doanh thu', icon: TrendingUp },
+  { path: '/admin/promotions', label: 'Chương trình Ưu đãi', icon: Tag },
   { path: '/admin/feedback', label: 'Góp ý khách hàng', icon: MessageSquare },
   { path: '/admin/releases', label: 'Phiên bản Add-in', icon: UploadCloud },
 ];
+
 
 export default function AdminLayout() {
   const { user, logout } = useAuthStore();

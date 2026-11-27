@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     # AI Architecture Rendering Microservice & Celery Task Queue
     redis_url: str = "redis://redis:6379/0"
     rendering_service_url: str = "http://ai_rendering:8010"
+    rendering_storage_dir: str = "./data/rendering_storage"
 
     model_config = SettingsConfigDict(
         env_file=".env",

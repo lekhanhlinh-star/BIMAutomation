@@ -23,7 +23,7 @@ export default function TutorialsPage() {
 
       {isLoading ? (
         <div className="py-16 flex items-center gap-2.5 text-[var(--text-secondary)]">
-          <Loader2 className="animate-spin" size={20} /> Đang tải video hướng dẫn...
+          <Loader2 className="animate-spin" size={20} aria-hidden="true" /> Đang tải video hướng dẫn…
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">

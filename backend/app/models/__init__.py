@@ -10,8 +10,10 @@ from app.models.order import Order, OrderStatus
 from app.models.payment import Payment
 from app.models.plan import Plan
 from app.models.product import Product
+from app.models.promotion_campaign import PromotionCampaign
 from app.models.refresh_session import RefreshSession
 from app.models.release import Release
+from app.models.render_job import CreditStatus, RenderJob, RenderJobStatus
 from app.models.user import User, UserRole, UserStatus
 
 __all__ = [
@@ -21,6 +23,7 @@ __all__ = [
     "OAuthAccount",
     "Product",
     "Plan",
+    "PromotionCampaign",
     "Order",
     "OrderStatus",
     "Payment",
@@ -37,4 +40,8 @@ __all__ = [
     "FeedbackType",
     "FeedbackStatus",
     "Release",
+    "RenderJob",
+    "RenderJobStatus",
+    "CreditStatus",
 ]
+

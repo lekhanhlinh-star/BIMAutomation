@@ -24,6 +24,9 @@ export const formatPlanName = (planName) => {
   if (lower.includes('năm') || lower.includes('annual') || lower.includes('year') || lower === '12') {
     return 'Gói cá nhân năm';
   }
+  if (lower.includes('6') || lower.includes('semi-annual')) {
+    return 'Gói cá nhân 6 tháng';
+  }
   if (lower.includes('trial') || lower.includes('thử') || lower.includes('14')) {
     return 'Dùng thử 14 ngày';
   }
@@ -47,6 +50,21 @@ export const getPlanPresentation = (durationMonthsOrPlan) => {
         'Không cần thẻ thanh toán',
         'Tương thích Revit 2022–2027',
         'Hỗ trợ cài đặt ban đầu'
+      ],
+      isPopular: false,
+    };
+  }
+
+  if (name?.toLowerCase().includes('6 tháng') || name?.toLowerCase().includes('semi-annual') || duration === 6) {
+    return {
+      name: 'Gói cá nhân 6 tháng',
+      period: '/ 6 tháng',
+      description: 'Lựa chọn lý tưởng cho các dự án trung hạn với chi phí tối ưu.',
+      features: [
+        'Toàn bộ plugin BIMAutomation',
+        'Kết nối Codex, Claude và Cursor',
+        'Ưu tiên giải đáp kỹ thuật',
+        'Đổi máy làm việc linh hoạt'
       ],
       isPopular: false,
     };
@@ -140,6 +158,16 @@ export const publicApi = {
           isPopular: false
         },
         {
+          id: 'p-halfyear',
+          durationMonths: 6,
+          name: 'Gói cá nhân 6 tháng',
+          price: '1.500.000đ',
+          period: '/ 6 tháng',
+          description: 'Thời hạn hoàn hảo cho một giai đoạn dự án BIM với chi phí tiết kiệm.',
+          features: ['Toàn bộ plugin BIMAutomation', 'Kết nối Codex, Claude và Cursor', 'Ưu tiên giải đáp kỹ thuật', 'Đổi máy làm việc linh hoạt'],
+          isPopular: false
+        },
+        {
           id: 'p-year',
           durationMonths: 12,
           name: 'Gói cá nhân năm',
@@ -150,6 +178,15 @@ export const publicApi = {
           isPopular: true
         }
       ];
+    }
+  },
+
+  getPromotionCampaign: async () => {
+    try {
+      const res = await axiosClient.get('/promotions/current');
+      return res.data;
+    } catch {
+      return { is_active: false, campaign: null, plans: [] };
     }
   },
 
@@ -489,5 +526,15 @@ export const adminApi = {
   },
 
   createRelease: async (payload) =>
-    (await axiosClient.post('/admin/releases', payload)).data
+    (await axiosClient.post('/admin/releases', payload)).data,
+
+  getPromotion: async () => {
+    const res = await axiosClient.get('/admin/promotions');
+    return res.data;
+  },
+
+  updatePromotion: async (payload) => {
+    const res = await axiosClient.put('/admin/promotions', payload);
+    return res.data;
+  }
 };

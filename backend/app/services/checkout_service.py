@@ -67,22 +67,35 @@ async def create_order(
             detail="Plan not found or inactive",
         )
 
+    from app.services import promotion_service
+
+    campaign = await promotion_service.get_active_campaign(session)
+    final_price, regular_price, pct, saving = promotion_service.calculate_plan_pricing(
+        plan, campaign
+    )
+
     order_code = generate_order_code()
     order = Order(
         order_code=order_code,
         user_id=user_id,
         plan_id=plan.id,
-        amount=plan.price,
+        amount=final_price,
+        original_amount=regular_price,
+        discount_amount=max(0, regular_price - final_price),
+        campaign_id=campaign.id if campaign else None,
         status=OrderStatus.PENDING,
     )
     session.add(order)
     await session.commit()
 
-    # Re-fetch order with plan relationship eagerly loaded
+    # Re-fetch order with plan and campaign relationships eagerly loaded
     result = await session.execute(
-        select(Order).options(selectinload(Order.plan)).where(Order.id == order.id)
+        select(Order)
+        .options(selectinload(Order.plan), selectinload(Order.campaign))
+        .where(Order.id == order.id)
     )
     return result.scalar_one()
+
 
 
 

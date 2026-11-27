@@ -4,7 +4,16 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import ValidationError
 from app.core.config import settings
-from app.schemas.render import RenderOptions, RenderRequest, RenderResponse, PromptPreview, PresetsCatalogResponse, HealthResponse
+from app.schemas.render import (
+    RenderOptions,
+    RenderRequest,
+    RenderResponse,
+    PromptPreview,
+    PresetsCatalogResponse,
+    HealthResponse,
+    SceneBundleRequest,
+    SceneBundleResponse,
+)
 from app.services.preset_service import PresetCatalog
 from app.services.request_service import prepare_render, OptionError
 from app.services.rendering_service import ArchitecturalRenderingService, rendering_service, RenderFailure
@@ -62,6 +71,16 @@ async def run_render(request, service):
 @api_router.post("/render", response_model=RenderResponse)
 async def render_json(request: RenderRequest, service: Service):
     return await run_render(request, service)
+
+
+@api_router.post("/render/bundle", response_model=SceneBundleResponse, summary="Render kiến trúc theo gói Scene Input Bundle từ Revit")
+async def render_scene_bundle(bundle: SceneBundleRequest, service: Service):
+    try:
+        return await service.render_bundle(bundle)
+    except RenderFailure as exc:
+        raise HTTPException(exc.status_code, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @api_router.post("/render/upload", response_model=RenderResponse, openapi_extra={

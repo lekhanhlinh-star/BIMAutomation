@@ -38,6 +38,7 @@ import AdminLicensesPage from './pages/admin/AdminLicensesPage';
 import AdminRevenuePage from './pages/admin/AdminRevenuePage';
 import AdminFeedbackPage from './pages/admin/AdminFeedbackPage';
 import AdminReleasesPage from './pages/admin/AdminReleasesPage';
+import AdminPromotionsPage from './pages/admin/AdminPromotionsPage';
 
 // Protected Route Wrapper
 const ProtectedCustomerRoute = ({ children }) => {
@@ -132,6 +133,7 @@ export default function App() {
         <Route path="payments" element={<AdminPaymentsPage />} />
         <Route path="licenses" element={<AdminLicensesPage />} />
         <Route path="revenue" element={<AdminRevenuePage />} />
+        <Route path="promotions" element={<AdminPromotionsPage />} />
         <Route path="feedback" element={<AdminFeedbackPage />} />
         <Route path="releases" element={<AdminReleasesPage />} />
       </Route>

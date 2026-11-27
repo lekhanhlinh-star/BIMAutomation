@@ -229,7 +229,7 @@ export default function FeaturesPage() {
       <section className="page-shell py-24 sm:py-32">
         <div className="features-final-cta">
           <div>
-            <span className="font-mono text-[10px] font-bold tracking-[0.16em] text-cyan-300">WORKFLOW CỦA MỖI ĐỘI NGŨ LÀ KHÁC NHAU</span>
+            <span className="text-xs font-semibold text-cyan-300">Workflow của mỗi đội ngũ là khác nhau</span>
             <h2 className="mt-4 max-w-3xl text-3xl font-extrabold leading-tight tracking-[-0.045em] text-white sm:text-5xl text-balance">Đưa file mẫu của bạn. Chúng tôi demo trên đúng công việc đó.</h2>
             <p className="mt-5 max-w-2xl text-sm leading-7 text-slate-300">Dành cho kỹ sư, phòng BIM và doanh nghiệp muốn đánh giá BIMAutomation trên preset, bảng Excel và quy chuẩn hồ sơ đang sử dụng.</p>
           </div>

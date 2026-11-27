@@ -2,7 +2,13 @@ import httpx
 import logging
 from typing import Optional, Dict, Any, Tuple
 from app.core.config import settings
-from app.schemas.rendering import PresetsCatalogResponse, RenderRequest, RenderResponse
+from app.schemas.rendering import (
+    PresetsCatalogResponse,
+    RenderRequest,
+    RenderResponse,
+    SceneBundleRequest,
+    SceneBundleResponse,
+)
 
 logger = logging.getLogger("rendering_client")
 
@@ -69,11 +75,29 @@ class RenderingClient:
             resp.raise_for_status()
             return resp.json()
 
+    async def render_bundle(self, bundle: SceneBundleRequest) -> SceneBundleResponse:
+        """Calls the AI microservice to render a SceneBundleRequest."""
+        url = f"{self.base_url}/api/v1/render/bundle"
+        payload = self.clean_payload(bundle.model_dump(mode="json"))
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            resp = await client.post(url, json=payload)
+            resp.raise_for_status()
+            return SceneBundleResponse.model_validate(resp.json())
+
     # Synchronous methods for Celery worker execution
     def render_json_sync(self, request_dict: Dict[str, Any]) -> Dict[str, Any]:
         """Synchronous version for Celery worker tasks."""
         url = f"{self.base_url}/api/v1/render"
         payload = self.clean_payload(request_dict)
+        with httpx.Client(timeout=self.timeout) as client:
+            resp = client.post(url, json=payload)
+            resp.raise_for_status()
+            return resp.json()
+
+    def render_bundle_sync(self, bundle_dict: Dict[str, Any]) -> Dict[str, Any]:
+        """Synchronous version for Celery worker processing SceneBundleRequest."""
+        url = f"{self.base_url}/api/v1/render/bundle"
+        payload = self.clean_payload(bundle_dict)
         with httpx.Client(timeout=self.timeout) as client:
             resp = client.post(url, json=payload)
             resp.raise_for_status()

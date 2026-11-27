@@ -186,3 +186,149 @@ class HealthResponse(BaseModel):
     google_api_configured: bool
     default_model: str
     mock_mode: bool
+
+
+# ==============================================================================
+# Versioned Scene Input Bundle (RevitAPP One-Click Rendering Contract v1.0.0)
+# ==============================================================================
+
+class BundleViewType(str, Enum):
+    AUTO = "auto"
+    INTERIOR = "interior"
+    EXTERIOR = "exterior"
+    UNKNOWN = "unknown"
+
+
+class Vector3D(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    x: float
+    y: float
+    z: float
+
+
+class CameraParameters(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    projection_type: Literal["perspective", "orthographic"] = "perspective"
+    eye: Vector3D | None = None
+    target_or_direction: Vector3D | None = None
+    up_vector: Vector3D | None = None
+    fov_degrees: float | None = Field(default=None, ge=1.0, le=170.0)
+    aspect_ratio: float | None = Field(default=None, gt=0.0)
+    width_px: int = Field(ge=64, le=4096)
+    height_px: int = Field(ge=64, le=4096)
+    unit: Literal["millimeters", "meters", "feet", "inches"] = "millimeters"
+    crop_box_active: bool = False
+    section_box_active: bool = False
+
+
+class ImageRole(str, Enum):
+    PRIMARY_RGB = "primary_rgb"
+    EDGE_PASS = "edge_pass"
+    REFERENCE_STYLE = "reference_style"
+    REFERENCE_PREVIOUS = "reference_previous"
+
+
+class ImagePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: ImageRole
+    mime_type: Literal["image/png", "image/jpeg", "image/webp"] = "image/png"
+    width_px: int = Field(ge=64, le=4096)
+    height_px: int = Field(ge=64, le=4096)
+    data_base64: str = Field(min_length=1)
+    description: str | None = Field(default=None, max_length=500)
+
+
+class BIMMaterialItem(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    material_id: str = Field(min_length=1, max_length=128)
+    name: str = Field(min_length=1, max_length=256)
+    category: str | None = Field(default=None, max_length=128)
+    color_rgb: list[int] | None = None
+    transparency: float | None = Field(default=None, ge=0.0, le=1.0)
+    roughness: float | None = Field(default=None, ge=0.0, le=1.0)
+    is_surface_finish: bool = True
+    confidence: Literal["high", "medium", "low", "candidate"] = "high"
+
+
+class BIMContext(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    materials: list[BIMMaterialItem] = Field(default_factory=list, max_length=100)
+    categories_present: list[str] = Field(default_factory=list, max_length=50)
+    element_count_hint: int | None = Field(default=None, ge=0)
+    level_count_hint: int | None = Field(default=None, ge=0)
+
+
+class SceneIdentification(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    schema_version: Literal["1.0.0"] = "1.0.0"
+    bundle_id: str = Field(min_length=1, max_length=128)
+    client_request_id: str = Field(min_length=1, max_length=128)
+    revit_version: str | None = Field(default=None, max_length=64)
+    addin_version: str | None = Field(default=None, max_length=64)
+    document_id: str | None = Field(default=None, max_length=128)
+    document_title: str | None = Field(default=None, max_length=256)
+    view_id: str | None = Field(default=None, max_length=128)
+    view_unique_id: str | None = Field(default=None, max_length=128)
+    view_name: str | None = Field(default=None, max_length=256)
+    timestamp: str | None = Field(default=None, max_length=64)
+
+
+class SceneBundleOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    view_type: BundleViewType = BundleViewType.AUTO
+    geometry_mode: GeometryMode = GeometryMode.STRICT
+    quality: QualityTier = QualityTier.PREVIEW_1K
+    style_preset: str | None = None
+    lighting_preset: str | None = None
+    material_mood: str | None = None
+    preservation_elements: list[str] = Field(
+        default_factory=lambda: [
+            "lock_structure",
+            "lock_roof",
+            "lock_fenestration",
+            "lock_camera",
+            "lock_geometric_fidelity",
+        ]
+    )
+    preservation_notes: str | None = Field(default=None, max_length=2000)
+    custom_prompt: str | None = Field(default=None, max_length=2000)
+    reference_render_id: str | None = Field(default=None, pattern=r"^rnd_[0-9]{8}_[0-9]{6}_[0-9a-f]{8}$")
+
+
+class SceneBundleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    identification: SceneIdentification
+    camera: CameraParameters
+    images: list[ImagePayload] = Field(..., min_length=1, max_length=5)
+    bim_context: BIMContext | None = None
+    options: SceneBundleOptions = Field(default_factory=SceneBundleOptions)
+
+    @model_validator(mode="after")
+    def validate_bundle(self):
+        rgb_images = [img for img in self.images if img.role == ImageRole.PRIMARY_RGB]
+        if len(rgb_images) != 1:
+            raise ValueError("SceneBundleRequest phải chứa đúng 1 ảnh primary_rgb.")
+        primary_rgb = rgb_images[0]
+
+        edge_passes = [img for img in self.images if img.role == ImageRole.EDGE_PASS]
+        if len(edge_passes) > 1:
+            raise ValueError("SceneBundleRequest chỉ được chứa tối đa 1 ảnh edge_pass.")
+        if edge_passes:
+            edge = edge_passes[0]
+            if edge.width_px != primary_rgb.width_px or edge.height_px != primary_rgb.height_px:
+                raise ValueError("Kích thước edge_pass phải trùng khớp hoàn toàn với primary_rgb.")
+
+        references = [img for img in self.images if img.role in (ImageRole.REFERENCE_STYLE, ImageRole.REFERENCE_PREVIOUS)]
+        if len(references) > 2:
+            raise ValueError("Tối đa 2 ảnh reference.")
+        return self
+
+
+class SceneBundleResponse(BaseModel):
+    status: Literal["success", "mock"]
+    job_id: str
+    bundle_id: str
+    image_url: str
+    image_base64: str | None = None
+    metadata: RenderMetadata
+    warnings: list[str] = Field(default_factory=list)

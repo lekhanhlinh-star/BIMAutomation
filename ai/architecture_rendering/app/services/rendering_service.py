@@ -2,14 +2,24 @@
 import asyncio
 import base64
 import io
+import json
 import time
 from pathlib import Path
 from PIL import Image
 from langchain_core.exceptions import ModelRateLimitError
 from app.core.config import settings, logger
-from app.schemas.render import RenderRequest, RenderMetadata, RenderResponse
+from app.schemas.render import (
+    RenderRequest,
+    RenderMetadata,
+    RenderResponse,
+    RenderOptions,
+    SceneBundleRequest,
+    SceneBundleResponse,
+    ImageRole,
+)
 from app.services.image_service import ImageService
 from app.services.request_service import prepare_render
+from app.core.prompts import build_scene_bundle_render_prompt
 from app.services.consistency_service import image_fingerprint, reference_image_for_source
 from app.core.telemetry import (
     trace_pipeline,
@@ -44,14 +54,33 @@ class ArchitecturalRenderingService:
             )
         return self._image_model
 
-    async def _generate_with_langchain(self, input_image, prompt, quality, reference_image=None):
+    async def _generate_with_langchain(self, input_image, prompt, quality, reference_image=None, edge_image=None):
         from langchain_core.messages import HumanMessage
         model = self._get_langchain_image_model()
-        content = [{"type": "text", "text": prompt}, {"type": "text", "text": "Image 1: original Revit view."},
-                   {"type": "image_url", "image_url": {"url": await ImageService.encode_image_to_base64(input_image)}}]
+        content = [
+            {"type": "text", "text": prompt},
+            {"type": "text", "text": "Image 1: Primary original Revit 3D viewport (geometry, materials, and camera perspective)."},
+            {"type": "image_url", "image_url": {"url": await ImageService.encode_image_to_base64(input_image)}},
+        ]
+        if edge_image is not None:
+            content += [
+                {
+                    "type": "text",
+                    "text": "Image 2: Structural and edge linework pass from the exact same camera and framing. "
+                    "Use strictly to lock geometric outlines, opening mullions, joint divisions, and silhouette contours. "
+                    "Do not treat as black-and-white art.",
+                },
+                {"type": "image_url", "image_url": {"url": await ImageService.encode_image_to_base64(edge_image)}},
+            ]
         if reference_image is not None:
-            content += [{"type": "text", "text": "Image 2: fixed rendered reference selected by the user."},
-                        {"type": "image_url", "image_url": {"url": await ImageService.encode_image_to_base64(reference_image)}}]
+            img_num = 3 if edge_image is not None else 2
+            content += [
+                {
+                    "type": "text",
+                    "text": f"Image {img_num}: Fixed rendered reference selected by the user for material and style consistency.",
+                },
+                {"type": "image_url", "image_url": {"url": await ImageService.encode_image_to_base64(reference_image)}},
+            ]
         message = HumanMessage(content=content)
         # Preserve the supplied aspect ratio by reference; don't force the nearest supported ratio.
         config = {"image_size": "2K" if quality == "final_2k" else "1K"}
@@ -65,7 +94,7 @@ class ArchitecturalRenderingService:
                 name="gemini-image-generation",
                 as_type="generation",
                 model=settings.DEFAULT_IMAGE_MODEL,
-                input={"quality": quality, "has_reference": reference_image is not None},
+                input={"quality": quality, "has_reference": reference_image is not None, "has_edge": edge_image is not None},
             ) as gen_span:
                 response = await asyncio.wait_for(
                     model.ainvoke([message], **ainvoke_kwargs),
@@ -225,6 +254,132 @@ class ArchitecturalRenderingService:
             )
             flush_telemetry()
             return response
+
+    async def render_bundle(self, bundle: SceneBundleRequest, include_base64_response: bool = False) -> SceneBundleResponse:
+        started = time.monotonic()
+        vt = bundle.options.view_type.value if hasattr(bundle.options.view_type, "value") else str(bundle.options.view_type)
+        gm = bundle.options.geometry_mode.value if hasattr(bundle.options.geometry_mode, "value") else str(bundle.options.geometry_mode)
+        qt = bundle.options.quality.value if hasattr(bundle.options.quality, "value") else str(bundle.options.quality)
+
+        # 1. Locate and decode Primary RGB image
+        primary_payload = next((img for img in bundle.images if img.role == ImageRole.PRIMARY_RGB), None)
+        if not primary_payload:
+            raise RenderFailure("Bundle thiếu ảnh primary_rgb bắt buộc.", 422)
+
+        try:
+            primary_image, _ = await ImageService.decode_base64_to_image(primary_payload.data_base64)
+        except Exception as exc:
+            raise RenderFailure("Ảnh primary_rgb không hợp lệ. Dùng PNG, JPEG hoặc WEBP trong giới hạn cho phép.", 422) from exc
+
+        # 2. Locate and decode optional Edge pass
+        edge_payload = next((img for img in bundle.images if img.role == ImageRole.EDGE_PASS), None)
+        edge_image = None
+        if edge_payload:
+            try:
+                edge_image, _ = await ImageService.decode_base64_to_image(edge_payload.data_base64)
+            except Exception as exc:
+                raise RenderFailure("Ảnh edge_pass không hợp lệ.", 422) from exc
+
+        render_id = ImageService.generate_render_id()
+        reference_image = None
+        if bundle.options.reference_render_id:
+            try:
+                reference_image = await asyncio.to_thread(reference_image_for_source, bundle.options.reference_render_id, primary_image)
+            except (OSError, ValueError) as exc:
+                raise RenderFailure(str(exc) if isinstance(exc, ValueError) else "Không đọc được ảnh phương án giữ cố định.", 422) from exc
+
+        # 3. Compile prompt from bundle
+        prompt_used = build_scene_bundle_render_prompt(bundle)
+
+        # 4. Generate image
+        try:
+            if settings.MOCK_RENDER_ENABLED:
+                output = await ImageService.create_mock_render(primary_image, lighting=bundle.options.lighting_preset or "")
+                provider, model = "mock_test_provider", "mock-architecture-v1"
+            else:
+                output = await self._generate_with_langchain(
+                    primary_image,
+                    prompt_used,
+                    bundle.options.quality,
+                    reference_image=reference_image,
+                    edge_image=edge_image,
+                )
+                provider, model = "langchain_google_genai", settings.DEFAULT_IMAGE_MODEL
+        except Exception:
+            raise
+
+        warnings = []
+        if edge_image is not None:
+            warnings.append("Đã áp dụng Hidden Line (Edge pass) làm tham chiếu khóa đường nét và khung hình học.")
+        else:
+            warnings.append("Không có Edge pass; AI chỉ nhận diện khối từ Shaded viewport.")
+
+        if reference_image is not None:
+            warnings.append("Đã áp dụng tham chiếu từ phương án cố định để giữ nhất quán.")
+
+        if abs(output.width / output.height - primary_image.width / primary_image.height) > 0.01:
+            warnings.append("Tỷ lệ khung hình của AI có chênh lệch nhẹ với ảnh gốc; ảnh không bị kéo giãn hay cắt gọt.")
+
+        source_fp = await asyncio.to_thread(image_fingerprint, primary_image)
+        duration = round(time.monotonic() - started, 2)
+
+        view_mode_norm = "interior" if vt == "interior" else "exterior"
+        metadata = RenderMetadata(
+            view_type=view_mode_norm,
+            geometry_mode=gm if gm in ("strict", "balanced", "staged") else "strict",
+            quality=qt,
+            render_id=render_id,
+            prompt_type=view_mode_norm,
+            prompt_version="1.0.0",
+            prompt_used=prompt_used,
+            effective_options=RenderOptions(
+                view_type=view_mode_norm,
+                geometry_mode=gm if gm in ("strict", "balanced", "staged") else "strict",
+                quality=qt,
+                preservation_elements=bundle.options.preservation_elements,
+                custom_prompt=bundle.options.custom_prompt,
+                preservation_notes=bundle.options.preservation_notes,
+            ),
+            summary=[
+                f"Revit One-Click Render: {bundle.identification.view_name or '3D View'}",
+                f"View: {vt}",
+                f"Mode: {gm}",
+                f"Quality: {qt}",
+            ],
+            duration_seconds=duration,
+            dimensions={"width": output.width, "height": output.height},
+            input_dimensions={"width": primary_image.width, "height": primary_image.height},
+            provider=provider,
+            model=model,
+            is_mock=settings.MOCK_RENDER_ENABLED,
+            warnings=warnings,
+            source_fingerprint=source_fp,
+        )
+
+        # 5. Save input, edge pass, and output
+        await ImageService.save_image(primary_image, ImageService.get_input_file_path(render_id))
+        if edge_image:
+            edge_path = Path(settings.INPUTS_DIR) / f"{render_id}_edge.png"
+            await ImageService.save_image(edge_image, edge_path)
+        await ImageService.save_image(output, ImageService.get_output_file_path(render_id))
+
+        audit_path = Path(settings.INPUTS_DIR) / f"{render_id}_bundle.json"
+        bundle_dump = bundle.model_dump(mode="json")
+        for img in bundle_dump.get("images", []):
+            img["data_base64"] = f"<{len(img.get('data_base64', ''))} chars base64>"
+        await asyncio.to_thread(audit_path.write_text, json.dumps(bundle_dump, indent=2, ensure_ascii=False), encoding="utf-8")
+
+        logger.info("Bundle render %s (bundle_id=%s) completed in %ss", render_id, bundle.identification.bundle_id, duration)
+
+        return SceneBundleResponse(
+            status="mock" if settings.MOCK_RENDER_ENABLED else "success",
+            job_id=render_id,
+            bundle_id=bundle.identification.bundle_id,
+            image_url=ImageService.get_public_url(render_id),
+            metadata=metadata,
+            warnings=warnings,
+            image_base64=await ImageService.encode_image_to_base64(output) if include_base64_response else None,
+        )
 
 
 rendering_service = ArchitecturalRenderingService()

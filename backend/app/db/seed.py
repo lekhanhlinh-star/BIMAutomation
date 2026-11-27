@@ -1,17 +1,21 @@
+from datetime import datetime, timedelta, timezone
 import logging
 from sqlalchemy import select
 from app.db.session import async_session_maker
 from app.models.product import Product
 from app.models.plan import Plan
+from app.models.promotion_campaign import PromotionCampaign
 from app.models.release import Release
 
 logger = logging.getLogger("bimautomation.seed")
+
 
 async def seed_initial_data():
     async with async_session_maker() as db:
         try:
             prod_res = await db.execute(select(Product))
-            product = prod_res.scalar_one_or_none()
+            product = prod_res.scalars().first()
+
             if not product:
                 logger.info("Seeding initial Product...")
                 product = Product(
@@ -28,6 +32,7 @@ async def seed_initial_data():
             plans_by_duration = {plan.duration_months: plan for plan in plans_res.scalars().all()}
             personal_plans = [
                 (1, "Gói Cá nhân Tháng (Monthly)", 250000),
+                (6, "Gói Cá nhân 6 Tháng (Semi-Annual)", 1500000),
                 (12, "Gói Cá nhân Năm (Annual)", 2500000),
             ]
             for duration_months, name, price in personal_plans:
@@ -45,8 +50,25 @@ async def seed_initial_data():
                         is_active=True,
                     ))
 
+            camp_res = await db.execute(select(PromotionCampaign))
+            campaign = camp_res.scalars().first()
+            if not campaign:
+                now = datetime.now(timezone.utc)
+
+                campaign = PromotionCampaign(
+                    name="Chương trình ưu đãi ra mắt BIMAutomation",
+                    banner_text="🔥 Ưu đãi đặc biệt: Giảm 10% gói 6 tháng & 20% gói 1 năm!",
+                    is_active=True,
+                    starts_at=now - timedelta(days=1),
+                    ends_at=now + timedelta(days=30),
+                    discount_rates={"1": 0, "6": 10, "12": 20},
+                )
+                db.add(campaign)
+
+
             rel_res = await db.execute(select(Release).order_by(Release.released_at.desc()))
-            release = rel_res.scalar_one_or_none()
+            release = rel_res.scalars().first()
+
             sample_packages = [
                 {
                     "revit_version": 2022,
@@ -105,7 +127,6 @@ async def seed_initial_data():
             # Seed Admin Accounts
             from app.models.user import User, UserRole, UserStatus
             from fastapi_users.password import PasswordHelper
-            from datetime import datetime, timezone
             import uuid
 
             admin_emails = ["linhld.cs@gmail.com"]

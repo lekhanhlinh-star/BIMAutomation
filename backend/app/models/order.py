@@ -10,6 +10,7 @@ from app.db.base import Base
 
 if TYPE_CHECKING:
     from app.models.plan import Plan
+    from app.models.promotion_campaign import PromotionCampaign
     from app.models.user import User
 
 
@@ -32,6 +33,11 @@ class Order(Base):
         ForeignKey("plans.id", ondelete="RESTRICT"), nullable=False
     )
     amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    original_amount: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    discount_amount: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    campaign_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("promotion_campaigns.id", ondelete="SET NULL"), nullable=True
+    )
     status: Mapped[OrderStatus] = mapped_column(
         SQLEnum(OrderStatus, native_enum=False),
         default=OrderStatus.PENDING,
@@ -44,3 +50,5 @@ class Order(Base):
 
     user: Mapped["User"] = relationship("User")
     plan: Mapped["Plan"] = relationship("Plan")
+    campaign: Mapped["PromotionCampaign | None"] = relationship("PromotionCampaign")
+

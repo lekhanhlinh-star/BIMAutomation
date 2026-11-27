@@ -1,3 +1,22 @@
+# Deployment — 2026-09-12 (One-Click RevitAPP AI Architecture Rendering)
+
+- SSH: `server_deploy`; workspace: `/home/linh/BIMAutomation`.
+- Backend Gateway API & Docs: http://140.115.59.61:8088/docs
+- AI Microservice API & Docs: http://140.115.59.61:8010/docs
+- Frontend Studio: http://140.115.59.61:5174
+- Services updated & healthy: `backend`, `celery_worker`, `ai_rendering`.
+- Backup created: `/home/linh/deploy-backups/backup-one-click-20260912_010823.tar.gz`.
+- Key features deployed:
+  - Durable `RenderJob` state machine (`QUEUED` -> `PREPARING` -> `GENERATING` -> `VALIDATING` -> `SUCCEEDED`).
+  - Google OAuth PKCE protected endpoints: `POST /api/v1/rendering/bundles/submit`, `GET /api/v1/rendering/jobs/{job_id}`, `POST /api/v1/rendering/jobs/{job_id}/cancel`, `GET /api/v1/rendering/jobs/{job_id}/output`.
+  - Idempotency guarantees on `(user_id, client_request_id)` and ownership isolation.
+  - Multi-image conditioning (`primary_rgb` + `edge_pass` wireframe + BIM materials inventory).
+  - Background task management with Celery Redis broker and disk offloading.
+  - Complete handoff contract document: `docs/revit-one-click-rendering-handoff.md`.
+- Verification: Production containers rebuilt, live health endpoints verified, and OpenAPI schemas confirmed.
+
+---
+
 # Deployment — 2026-09-08 (Form Redesign, Geometric Lock & UI Polish)
 
 - SSH: `server_deploy`; workspace: `/home/linh/BIMAutomation`.

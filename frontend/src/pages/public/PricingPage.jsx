@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
-import { ArrowRight, ChevronDown, Copy, CreditCard, Loader2, ShieldCheck } from 'lucide-react';
+import { ArrowRight, ChevronDown, Copy, CreditCard, FileDown, FileText, Loader2, ShieldCheck, Sparkles, Tag } from 'lucide-react';
 import { customerApi, publicApi } from '../../api/services';
 import { useAuthStore } from '../../store/useAuthStore';
 import { savePendingIntent } from '../../utils/pendingIntent';
 import AccessibleDialog from '../../components/AccessibleDialog';
 import AiToolIcon from '../../components/icons/AiToolIcon';
+import QuotationPdfModal from '../../components/QuotationPdfModal';
 
 const basePlans = [
   {
@@ -20,10 +21,16 @@ const basePlans = [
     features: ['Toàn bộ plugin BIMAutomation', 'Kết nối Codex, Claude và Cursor', 'Cập nhật tính năng trong thời hạn', 'Đổi máy làm việc linh hoạt'], cta: 'Chọn gói tháng',
   },
   {
+    id: 'p-halfyear', durationMonths: 6, name: 'Gói cá nhân 6 tháng', eyebrow: 'Tối ưu theo tiến độ dự án', price: '1.500.000đ', period: '/ 6 tháng',
+    equivalent: 'Thanh toán một lần cho 6 tháng', saving: '',
+    description: 'Thời hạn hoàn hảo cho một giai đoạn dự án BIM lớn với chi phí tiết kiệm.',
+    features: ['Toàn bộ plugin BIMAutomation', 'Kết nối Codex, Claude và Cursor', 'Ưu tiên giải đáp kỹ thuật', 'Đổi máy làm việc linh hoạt'], cta: 'Chọn gói 6 tháng',
+  },
+  {
     id: 'p-year', durationMonths: 12, name: 'Gói cá nhân năm', eyebrow: 'Tốt nhất cho người dùng thường xuyên', price: '2.500.000đ', period: '/ năm',
     equivalent: 'Tương đương 208.000đ/tháng', saving: 'Tiết kiệm 500.000đ',
     description: 'Một lần thanh toán cho cả năm, đủ thời gian để xây workflow làm việc ổn định.',
-    features: ['Mọi quyền lợi của gói tháng', 'Tiết kiệm tương đương 2 tháng', 'Ưu tiên hỗ trợ qua Zalo', 'Nhận các bản cập nhật mới'], cta: 'Chọn gói năm', isPopular: true,
+    features: ['Mọi quyền lợi của gói tháng', 'Tiết kiệm chi phí tối đa', 'Ưu tiên hỗ trợ qua Zalo', 'Nhận các bản cập nhật mới'], cta: 'Chọn gói năm', isPopular: true,
   },
 ];
 
@@ -37,6 +44,11 @@ const pricingFaqs = [
 
 export default function PricingPage() {
   const { data: apiPlans = [], isLoading } = useQuery({ queryKey: ['plans'], queryFn: publicApi.getPlans });
+  const { data: promoData } = useQuery({ queryKey: ['current-promotion'], queryFn: publicApi.getPromotionCampaign });
+  const isPromoActive = Boolean(promoData?.is_active && promoData?.campaign);
+  const promoCampaign = promoData?.campaign;
+  const promoPlans = promoData?.plans || [];
+
   const authenticated = useAuthStore((state) => state.isAuthenticated);
   const navigate = useNavigate();
   const outletContext = useOutletContext();
@@ -51,13 +63,37 @@ export default function PricingPage() {
   const [error, setError] = useState('');
   const [openFaq, setOpenFaq] = useState(0);
   const [copiedField, setCopiedField] = useState('');
+  const [quotationModalOpen, setQuotationModalOpen] = useState(false);
 
   const plans = useMemo(() => basePlans.map((plan) => {
     if (plan.durationMonths === 0) return plan;
     const apiPlan = apiPlans.find((candidate) => candidate.durationMonths === plan.durationMonths)
       || apiPlans.find((candidate) => candidate.period === plan.period);
-    return { ...plan, checkoutId: apiPlan?.id || plan.id };
-  }), [apiPlans]);
+
+    const promo = isPromoActive ? promoPlans.find((p) => p.duration_months === plan.durationMonths) : null;
+
+    if (promo && promo.discount_percent > 0) {
+      const perMonth = Math.round(promo.discounted_price / plan.durationMonths);
+      return {
+        ...plan,
+        checkoutId: apiPlan?.id || plan.id,
+        isPromo: true,
+        discountPercent: promo.discount_percent,
+        regularPrice: `${promo.regular_price.toLocaleString('vi-VN')}đ`,
+        price: `${promo.discounted_price.toLocaleString('vi-VN')}đ`,
+        rawPriceNumber: promo.discounted_price,
+        rawRegularNumber: promo.regular_price,
+        equivalent: `Tương đương ${perMonth.toLocaleString('vi-VN')}đ/tháng`,
+        saving: `Tiết kiệm ${promo.saving_amount.toLocaleString('vi-VN')}đ`,
+      };
+    }
+
+    return {
+      ...plan,
+      checkoutId: apiPlan?.id || plan.id,
+      isPromo: false,
+    };
+  }), [apiPlans, isPromoActive, promoPlans]);
 
   const choose = useCallback((plan) => {
     setSelected(plan);
@@ -122,20 +158,50 @@ export default function PricingPage() {
   return (
     <div className="pricing-page pb-24 sm:pb-32">
       <section className="pricing-hero relative overflow-hidden border-b border-[var(--line)]">
-        <div className="home-grid-pattern absolute inset-0 pointer-events-none" aria-hidden="true" />
         <div className="page-shell relative py-16 text-center sm:py-24">
-          <span className="home-kicker">Giá đơn giản cho kỹ sư Revit</span>
-          <h1 className="mx-auto mt-6 max-w-4xl text-[clamp(2.75rem,6vw,5.25rem)] font-extrabold leading-[1.02] tracking-[-0.055em] text-balance">
-            Một bộ công cụ. <span className="text-[var(--brand)]">Chọn thời gian phù hợp.</span>
+          <h1 className="mx-auto max-w-4xl text-[clamp(2.5rem,5.2vw,4.5rem)] font-extrabold leading-[1.06] tracking-[-0.045em] text-balance">
+            Một bộ công cụ. Chọn thời gian phù hợp.
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-base leading-7 text-[var(--text-secondary)] sm:text-lg sm:leading-8">
             Không chia nhỏ tính năng, không bắt bạn chọn module. Mỗi gói cá nhân đều mở toàn bộ plugin BIMAutomation và workflow cùng AI.
           </p>
-          <div className="mt-8 inline-flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-semibold text-[var(--text-secondary)]">
-            <span className="pricing-assurance">Không cần thẻ khi dùng thử</span>
-            <span className="pricing-assurance">Gia hạn khi bạn cần</span>
-            <span className="pricing-assurance">Revit 2022–2027</span>
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+            <div className="inline-flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-semibold text-[var(--text-secondary)]">
+              <span className="pricing-assurance">Không cần thẻ khi dùng thử</span>
+              <span className="pricing-assurance">Gia hạn khi bạn cần</span>
+              <span className="pricing-assurance">Revit 2022–2027</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setQuotationModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--brand)]/30 bg-[var(--brand-soft)] px-3.5 py-1.5 text-xs font-bold text-[var(--brand)] hover:bg-[var(--brand)]/15 transition-colors cursor-pointer"
+            >
+              <FileDown size={14} aria-hidden="true" /> Xuất Báo Giá PDF
+            </button>
           </div>
+
+          {isPromoActive && promoCampaign && (
+            <div className="mx-auto mt-8 max-w-2xl rounded-xl border border-amber-500/35 bg-[var(--surface-raised)] p-5 text-center shadow-sm">
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-md bg-amber-500/15 px-2.5 py-1 text-xs font-bold text-amber-700 dark:text-amber-300">
+                  Chương trình ưu đãi có hạn
+                </span>
+                <span className="text-xs font-medium text-[var(--text-secondary)]">
+                  Áp dụng đến hết {new Date(promoCampaign.ends_at).toLocaleDateString('vi-VN')}
+                </span>
+              </div>
+              <p className="mt-2.5 text-base font-bold text-[var(--text-primary)]">
+                {promoCampaign.banner_text || promoCampaign.name}
+              </p>
+              <div className="mt-3 inline-flex flex-wrap items-center justify-center gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface-raised)] px-4 py-2 text-xs font-bold text-[var(--text-secondary)]">
+                <span>1 tháng: <strong>Giá gốc</strong></span>
+                <span className="text-amber-500">•</span>
+                <span>6 tháng: <strong className="text-emerald-500">Giảm 10%</strong></span>
+                <span className="text-amber-500">•</span>
+                <span>1 năm: <strong className="text-emerald-500">Giảm 20%</strong></span>
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
@@ -148,12 +214,23 @@ export default function PricingPage() {
               <article key={plan.id} className={`pricing-personal-card rounded-xl border border-[var(--line)] shadow-sm ${plan.isPopular ? 'is-popular' : ''}`}>
                 {plan.isPopular && <div className="pricing-popular-label">Đáng chọn nhất</div>}
                 <div>
-                  <span className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--brand)]">{plan.eyebrow}</span>
+                  <span className="text-xs font-semibold text-[var(--brand)]">{plan.eyebrow}</span>
                   <h2 className="mt-3 text-xl font-extrabold leading-tight tracking-[-0.03em]">{plan.name}</h2>
                   <p className="mt-3 min-h-14 text-sm leading-6 text-[var(--text-secondary)]">{plan.description}</p>
                 </div>
                 <div className="mt-7 border-y border-[var(--line)] py-6">
-                  <div className="flex flex-wrap items-end gap-2"><strong className="font-mono text-3xl font-extrabold tracking-[-0.06em] sm:text-4xl">{plan.price}</strong><span className="pb-1 text-xs text-[var(--text-muted)]">{plan.period}</span></div>
+                  {plan.isPromo && (
+                    <div className="mb-1.5 flex items-center gap-2">
+                      <span className="text-xs font-medium text-[var(--text-muted)] line-through">{plan.regularPrice}</span>
+                      <span className="inline-flex items-center gap-0.5 rounded bg-rose-500/15 px-2 py-0.5 text-[11px] font-extrabold text-rose-500">
+                        <Tag size={12} /> -{plan.discountPercent}%
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-end gap-2">
+                    <strong className="font-mono text-3xl font-extrabold tracking-[-0.06em] sm:text-4xl text-[var(--brand)]">{plan.price}</strong>
+                    <span className="pb-1 text-xs text-[var(--text-muted)]">{plan.period}</span>
+                  </div>
                   {plan.equivalent && <p className="mt-2 text-xs font-semibold text-[var(--text-secondary)]">{plan.equivalent}</p>}
                   {plan.saving && <span className="mt-3 inline-flex bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">{plan.saving}</span>}
                 </div>
@@ -208,8 +285,20 @@ export default function PricingPage() {
         </section>
 
         <section className="pricing-team-note">
-          <div><strong>Mua cho đội BIM hoặc doanh nghiệp?</strong><span>Chúng tôi vẫn có chính sách nhiều máy, đào tạo và hỗ trợ riêng.</span></div>
-          <button onClick={onOpenConsultation}>Nhận báo giá đội nhóm <ArrowRight size={18} strokeWidth={1.8} /></button>
+          <div>
+            <strong>Mua cho đội BIM hoặc doanh nghiệp?</strong>
+            <span>Chúng tôi có chính sách nhiều máy, xuất hóa đơn VAT và cung cấp bảng báo giá chính thức.</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setQuotationModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 text-xs font-bold text-[var(--text-primary)] hover:border-[var(--brand)] transition-colors cursor-pointer"
+            >
+              <FileText size={15} className="text-[var(--brand)]" /> Xuất báo giá PDF
+            </button>
+            <button onClick={onOpenConsultation}>Nhận báo giá đội nhóm <ArrowRight size={18} strokeWidth={1.8} /></button>
+          </div>
         </section>
       </div>
 
@@ -221,11 +310,67 @@ export default function PricingPage() {
         {order?.status === 'PAID' ? (
           <div className="py-4 text-center"><ShieldCheck size={48} strokeWidth={1.8} className="mx-auto text-emerald-500" /><h3 className="mt-4 text-lg font-bold">Giao dịch thành công!</h3><p className="mt-2 text-sm text-[var(--text-secondary)]">License đã được kích hoạt trong tài khoản của bạn.</p><button onClick={() => navigate('/account/licenses')} className="primary-button mt-6 w-full justify-center">Xem License của tôi</button></div>
         ) : !order ? (
-          <div className="pt-2"><div className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--surface-subtle)] p-4 text-sm"><span className="text-[var(--text-secondary)]">Tổng thanh toán</span><strong className="font-mono text-lg text-[var(--brand)]">{selected?.price}</strong></div>{error && <p role="alert" className="mt-3 text-sm font-medium text-rose-500">{error}</p>}<button onClick={create} disabled={busy} className="primary-button mt-5 w-full justify-center">{busy ? <Loader2 className="animate-spin" size={18} strokeWidth={1.8} /> : <CreditCard size={18} strokeWidth={1.8} />} Tạo mã thanh toán VietQR</button></div>
+          <div className="pt-2">
+            <div className="space-y-2 rounded-lg border border-[var(--line)] bg-[var(--surface-subtle)] p-4 text-sm">
+              {selected?.isPromo && (
+                <>
+                  <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
+                    <span>Giá niêm yết</span>
+                    <span className="font-mono line-through">{selected?.regularPrice}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                    <span>Ưu đãi áp dụng (-{selected?.discountPercent}%)</span>
+                    <span className="font-mono">-{selected?.saving?.replace('Tiết kiệm ', '')}</span>
+                  </div>
+                </>
+              )}
+              <div className="flex items-center justify-between border-t border-[var(--line)] pt-2">
+                <span className="font-semibold text-[var(--text-secondary)]">Tổng thanh toán</span>
+                <strong className="font-mono text-lg text-[var(--brand)]">{selected?.price}</strong>
+              </div>
+            </div>
+            {error && <p role="alert" className="mt-3 text-sm font-medium text-rose-500">{error}</p>}
+            <button onClick={create} disabled={busy} className="primary-button mt-5 w-full justify-center">
+              {busy ? <Loader2 className="animate-spin" size={18} strokeWidth={1.8} /> : <CreditCard size={18} strokeWidth={1.8} />} Tạo mã thanh toán VietQR
+            </button>
+          </div>
         ) : (
-          <div className="pt-2 text-center"><div className="mb-3 inline-flex items-center gap-2 bg-amber-500/10 px-3 py-1 text-xs font-bold text-amber-600"><Loader2 size={13} className="animate-spin" /> Đang chờ thanh toán VietQR</div>{qr && <><div className="mx-auto mt-2 h-56 w-56 border border-[var(--line)] bg-white p-3"><img className="h-full w-full object-contain" src={qr.qr_code_url} alt={`Mã QR thanh toán đơn ${qr.order_code}`} /></div><div className="mt-4 space-y-2 border border-[var(--line)] bg-[var(--surface-subtle)] p-3.5 text-left text-sm"><div className="flex items-center justify-between"><span className="text-[var(--text-secondary)]">Số tiền:</span><strong className="font-mono text-[var(--brand)]">{Number(qr.amount).toLocaleString('vi-VN')}đ</strong></div><div className="flex items-center justify-between"><span className="text-[var(--text-secondary)]">Nội dung CK:</span><div className="flex items-center gap-1"><strong className="font-mono">{qr.payment_content}</strong><button onClick={() => copyText(qr.payment_content, 'memo')} title="Sao chép nội dung"><Copy size={14} /></button></div></div>{copiedField === 'memo' && <p className="text-right text-[11px] font-semibold text-emerald-500">Đã sao chép!</p>}</div></>}<p className="mt-5 text-xs text-[var(--text-muted)]">License được kích hoạt tự động ngay khi giao dịch hoàn tất.</p></div>
+          <div className="pt-2 text-center">
+            <div className="mb-3 inline-flex items-center gap-2 bg-amber-500/10 px-3 py-1 text-xs font-bold text-amber-600">
+              <Loader2 size={13} className="animate-spin" /> Đang chờ thanh toán VietQR
+            </div>
+            {qr && (
+              <>
+                <div className="mx-auto mt-2 h-56 w-56 border border-[var(--line)] bg-white p-3">
+                  <img className="h-full w-full object-contain" src={qr.qr_code_url} alt={`Mã QR thanh toán đơn ${qr.order_code}`} />
+                </div>
+                <div className="mt-4 space-y-2 border border-[var(--line)] bg-[var(--surface-subtle)] p-3.5 text-left text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[var(--text-secondary)]">Số tiền thanh toán:</span>
+                    <strong className="font-mono text-base text-[var(--brand)]">{Number(qr.amount).toLocaleString('vi-VN')}đ</strong>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[var(--text-secondary)]">Nội dung CK:</span>
+                    <div className="flex items-center gap-1">
+                      <strong className="font-mono">{qr.payment_content}</strong>
+                      <button onClick={() => copyText(qr.payment_content, 'memo')} title="Sao chép nội dung"><Copy size={14} /></button>
+                    </div>
+                  </div>
+                  {copiedField === 'memo' && <p className="text-right text-[11px] font-semibold text-emerald-500">Đã sao chép!</p>}
+                </div>
+              </>
+            )}
+            <p className="mt-5 text-xs text-[var(--text-muted)]">License được kích hoạt tự động ngay khi giao dịch hoàn tất.</p>
+          </div>
         )}
       </AccessibleDialog>
+
+      <QuotationPdfModal
+        isOpen={quotationModalOpen}
+        onClose={() => setQuotationModalOpen(false)}
+        isPromoActive={isPromoActive}
+        campaignName={promoCampaign?.name}
+      />
     </div>
   );
 }
